@@ -10,6 +10,7 @@ IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".heic", ".tif",
 MAX_FILE_IMAGE_BYTES = 25 * 1024 * 1024
 
 _PNG_FORMAT = wcb.RegisterClipboardFormat("PNG")  # keeps alpha for apps that read it
+_RTF_FORMAT = wcb.RegisterClipboardFormat("Rich Text Format")
 
 # Markers password managers (Bitwarden, 1Password, KeePass…) add to secrets they copy.
 _EXCLUDE_FORMATS = [wcb.RegisterClipboardFormat(n) for n in (
@@ -92,11 +93,13 @@ def _finish_write() -> None:
     last_written_seq = sequence()
 
 
-def set_text(text: str) -> None:
+def set_text(text: str, rtf: bytes | None = None) -> None:
     _open()
     try:
         wcb.EmptyClipboard()
         wcb.SetClipboardData(wcb.CF_UNICODETEXT, text)
+        if rtf:  # formatted paste in Word/Outlook; plain-text apps use CF_UNICODETEXT
+            wcb.SetClipboardData(_RTF_FORMAT, rtf)
     finally:
         _finish_write()
 
@@ -115,8 +118,8 @@ def set_image(png_bytes: bytes) -> None:
         _finish_write()
 
 
-def set_clip(kind: str, data) -> None:
+def set_clip(kind: str, data, rtf: bytes | None = None) -> None:
     if kind == "image":
         set_image(data)
     else:
-        set_text(data)
+        set_text(data, rtf)

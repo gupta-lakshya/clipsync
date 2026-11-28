@@ -1,11 +1,14 @@
 """HTTP API the iPhone Shortcuts talk to."""
 import html
 import io
+import re
 import secrets
+from html.parser import HTMLParser
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from PIL import Image
+from striprtf.striprtf import rtf_to_text
 
 from . import clipboard
 from .history import age
@@ -27,16 +30,54 @@ def _clip_response(clip) -> Response:
     return PlainTextResponse(data)
 
 
+class _HTMLText(HTMLParser):
+    BLOCKS = {"p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6"}
+
+    def __init__(self):
+        super().__init__()
+        self.parts, self.skip = [], 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style"):
+            self.skip += 1
+        elif tag in self.BLOCKS and self.parts:
+            self.parts.append("\n")
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style"):
+            self.skip -= 1
+
+    def handle_data(self, data):
+        if not self.skip:
+            self.parts.append(data)
+
+
+def _html_to_text(markup: str) -> str:
+    parser = _HTMLText()
+    parser.feed(markup)
+    return re.sub(r"\n{3,}", "\n\n", "".join(parser.parts)).strip()
+
+
 def _classify(raw: bytes, ctype: str):
-    """Decide whether an upload is an image or text, regardless of headers."""
+    """Return (kind, data, rtf) for an upload, regardless of headers.
+
+    iOS sends copied rich text (Notes, Mail…) as RTF and Safari copies as HTML: convert those to
+    plain text, keeping the original RTF so Word and friends still paste it formatted.
+    """
     if not ctype.startswith("text/"):
         try:
             img = Image.open(io.BytesIO(raw))
             img.load()
-            return ("image", clipboard.to_png(img))
+            return ("image", clipboard.to_png(img), None)
         except Exception:
             pass
-    return ("text", raw.decode("utf-8", errors="replace"))
+    text = raw.decode("utf-8", errors="replace")
+    head = text.lstrip()[:200].lower()
+    if head.startswith("{\\rtf") or "rtf" in ctype:
+        return ("text", rtf_to_text(text).strip("\r\n"), raw)
+    if "html" in ctype or head.startswith(("<!doctype html", "<html", "<meta")):
+        return ("text", _html_to_text(text), None)
+    return ("text", text, None)
 
 
 MAX_UPLOAD_BYTES = 30 * 1024 * 1024
@@ -51,7 +92,7 @@ async def _read_upload(request: Request):
         for value in form.values():
             if hasattr(value, "read"):
                 return _classify(await value.read(), value.content_type or "")
-            return ("text", str(value))
+            return _classify(str(value).encode("utf-8"), "")
         return None
     raw = bytearray()
     async for chunk in request.stream():  # enforce the limit even without Content-Length
@@ -85,13 +126,14 @@ def create_app(cfg: dict, history, state, notify) -> FastAPI:
 
     @app.post("/clip", dependencies=guarded)
     async def post_clip(request: Request):
-        clip = await _read_upload(request)
-        if clip is None or (clip[0] == "text" and not clip[1].strip()):
+        upload = await _read_upload(request)
+        if upload is None or (upload[0] == "text" and not upload[1].strip()):
             raise HTTPException(400, "Empty clipboard")
-        clipboard.set_clip(*clip)
-        item = history.add(*clip, source="iphone")
+        kind, data, rtf = upload
+        clipboard.set_clip(kind, data, rtf=rtf)
+        item = history.add(kind, data, source="iphone")
         notify("📱 From iPhone", item["preview"])
-        return {"ok": True, "type": clip[0], "id": item["id"]}
+        return {"ok": True, "type": kind, "id": item["id"]}
 
     @app.get("/history", dependencies=guarded)
     def get_history():
