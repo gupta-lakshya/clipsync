@@ -43,8 +43,30 @@ Right-click the tray icon for Open, Pair iPhone, Pause sync and Quit.
 ## Privacy
 - Copies that password managers mark as secret (Bitwarden, 1Password, KeePass, etc.) are never stored or sent to the phone.
 - The pairing QR holds a one-time code valid for 10 minutes, not the token.
-- Uploads are capped at 30 MB. Traffic is plain HTTP, so use it on your own Wi-Fi or hotspot.
+- Uploads are capped at 30 MB. Traffic is plain HTTP, so use it on your own Wi-Fi or hotspot, or use Tailscale (below).
 - The agent follows network changes (home Wi-Fi ↔ hotspot) automatically.
+
+## Tailscale (optional): secure sync on any network
+[Tailscale](https://tailscale.com) puts your laptop and iPhone on a private, encrypted network.
+Point your Shortcuts at the laptop's Tailscale name and Tailscale picks the route:
+
+| Situation | Route |
+|---|---|
+| Same Wi-Fi or hotspot | Direct over the local network (as fast as before) |
+| Different networks (e.g. phone on mobile data) | Through the internet, end-to-end encrypted |
+| Laptop on a Public/college Wi-Fi | Still works. The Tailscale firewall rule doesn't depend on the network type. |
+
+Setup:
+1. Install Tailscale on the PC ([download](https://tailscale.com/download/windows)) and on the iPhone (App Store).
+   Sign in to the **same account** on both, and leave the iPhone's Tailscale VPN on.
+2. Run `scripts\install.ps1` again. It adds a firewall rule that allows ClipSync **only from Tailscale
+   addresses**, on any network.
+3. Open ClipSync → **Pair**. Copy the **Tailscale URL** (e.g. `http://ideapad.tail1234.ts.net:8765`) into
+   your Shortcuts instead of `ideapad-clip.local`. See [ios/SHORTCUTS.md](ios/SHORTCUTS.md#using-tailscale).
+4. Optional: Settings → **Tailscale only** makes ClipSync refuse anything that doesn't come through Tailscale.
+
+**Catch:** Tailscale needs internet to connect the devices (the data itself stays local on the same network).
+On a hotspot with mobile data off, use the `.local` URL, or the "pick by Wi-Fi name" shortcut variant.
 
 ## API (all routes except `/ping` need header `X-Token` or `?token=`)
 | Route | |

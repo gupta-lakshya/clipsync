@@ -51,10 +51,34 @@ Settings → Accessibility → Touch → **Back Tap**
   (or Settings → Apps → Shortcuts → Paste from Other Apps → **Allow**)
 - **"Allow Get from PC to connect to …"** → **Always Allow**
 
+## Using Tailscale
+With Tailscale on both devices (see the README), sync works on any network, encrypted.
+
+**Simple: always use Tailscale.** In each shortcut, replace `http://ideapad-clip.local:8765` with the
+**Tailscale URL** from the PC's Pair tab, e.g. `http://ideapad.tail1234.ts.net:8765`. Keep the paths
+(`/clip`, `/history.txt`, `/history/…`) the same. Leave the Tailscale VPN switched on in the iPhone's
+Tailscale app. On the same Wi-Fi it still connects directly; elsewhere it goes through the internet.
+
+**Offline-proof: pick the URL by Wi-Fi name.** Tailscale needs internet to connect the devices, so on a
+hotspot with mobile data off, the local URL is safer. Add this at the top of each shortcut, and use the
+**URL** variable in place of the address:
+1. **Get Network Details:** **Network Name** of **Wi-Fi**
+2. **If** *Network Details* **is** `Hellowir` (your hotspot; add **Otherwise If** for home Wi-Fi etc.)
+   - **Text:** `http://ideapad-clip.local:8765` → **Set Variable** `URL`
+3. **Otherwise**
+   - **Text:** `http://ideapad.tail1234.ts.net:8765` → **Set Variable** `URL`
+4. **End If**
+
+Then build each request URL as *URL* + `/clip` (or `/history.txt`, …).
+The phone can't see whether the PC's network is Private. If the local route fails on your hotspot,
+the PC's ClipSync banner tells you why.
+
 ## Troubleshooting
 | Symptom | Fix |
 |---|---|
 | "Could not connect to the server" | Phone and PC on the same Wi-Fi? Run `scripts\install.ps1` on the PC. Try the IP URL instead of `.local`. |
+| Tailscale URL doesn't connect | Is the Tailscale VPN on in the iPhone's Tailscale app, and connected on the PC? Is there internet? Did you re-run `scripts\install.ps1`? |
+| `403 … only accepts connections through Tailscale` | **Tailscale only** is on in Settings. Use the Tailscale URL, or switch the setting off. |
 | Works on home Wi-Fi but not on college/office Wi-Fi | That network isolates devices. Turn on the iPhone's **Personal Hotspot** and join it from the laptop. Re-open **Show pairing QR** for the new IP. |
 | `401` | Token typo. Copy it again from the setup page. |
 | `423` | Sync is paused in the tray menu. |
