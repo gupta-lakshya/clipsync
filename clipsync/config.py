@@ -15,6 +15,7 @@ DEFAULTS = {
     "hostname": "ideapad-clip",  # advertised as <hostname>.local over mDNS
     "history_max_items": 25,
     "history_ttl_hours": 24,  # 0 = keep forever
+    "notifications": True,
 }
 
 
