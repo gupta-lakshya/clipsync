@@ -7,6 +7,12 @@ The HTTP server itself is not affected: it binds `0.0.0.0`, so it keeps answerin
 The token, history and firewall rule don't depend on the IP. Everything below concerns the
 `ideapad-clip.local` name and reachability.
 
+> **Tailscale sidesteps all five.** Shortcuts that use the Tailscale URL don't rely on mDNS, the
+> laptop's LAN IP, or the Wi-Fi being Private: the tailnet name and `100.x` address never change, and
+> the `ClipSync (Tailscale)` firewall rule works on any network type. Hotspots also turn Public again
+> after every restart (Windows sees a "new" network: Hellowir 280 → 281), which makes #5 frequent
+> on the local URL. The issues still apply to the local `.local` URL, e.g. offline on a hotspot.
+
 | # | Issue | Likelihood | Symptom on the iPhone |
 |---|---|---|---|
 | 1 | Agent starts before Wi-Fi connects | High (after reboot) | `.local` URL never works until ClipSync is restarted |

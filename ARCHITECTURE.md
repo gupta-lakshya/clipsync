@@ -171,12 +171,19 @@ large, `423` paused from the tray.
 | Token leaks (QR photo, Safari history) | QR carries a 10-minute one-time code, not the token. **Rotate token** in the tray invalidates the old one immediately. | ✅ |
 | Password-manager secrets leaking to the phone or disk | Windows "exclude" formats are honoured: never served, never stored. | ✅ |
 | Large-upload DoS | 30 MB cap, enforced while the upload is still arriving. | ✅ |
-| Strangers on the network | Firewall rule allows TCP 8765 on **Private** networks only. Intended for a personal hotspot or home Wi-Fi. | ✅ |
-| Eavesdropping on the Wi-Fi | **Not mitigated.** Traffic is plain HTTP. Acceptable on a personal hotspot. Needs HTTPS for shared networks. | ⚠️ see ROADMAP |
+| Strangers on the network | Firewall rule allows TCP 8765 on **Private** networks only. Intended for a personal hotspot or home Wi-Fi. The Tailscale rule allows any network type, but only from Tailscale addresses (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`). | ✅ |
+| Eavesdropping on the Wi-Fi | **Over Tailscale:** encrypted end to end (WireGuard). **Over the local URL:** plain HTTP; acceptable on a personal hotspot, needs HTTPS for shared networks. | ✅ Tailscale / ⚠️ local |
+| Local-network access when only Tailscale should be used | Optional **Tailscale only** setting: the server returns 403 to any client outside the tailnet (localhost excepted). | ✅ opt-in |
 | Other confidential data (OTPs, card numbers) in history | Only covered when a password manager marks it. | ⚠️ see ROADMAP |
 
 ## Networking
-- **Listening:** the server listens on `0.0.0.0:8765`. A new IP doesn't need a server restart.
+- **Listening:** the server listens on `0.0.0.0:8765` and `[::]:8765` (dual stack: Tailscale names resolve to
+  IPv4 and IPv6, and iOS often tries IPv6 first). A new IP doesn't need a server restart.
+- **Tailscale:** `tailscale.py` reads the local `tailscale status --json` (no network calls) for the
+  MagicDNS name and `100.x` address, and checks the `ClipSync (Tailscale)` firewall rule. When Tailscale is
+  connected, a Public or blocked Wi-Fi is no longer reported as a problem, because the phone can still
+  reach the PC through the tailnet. On the same network Tailscale connects directly over the LAN;
+  otherwise it goes through the internet (direct where possible, otherwise via its relays), always encrypted.
 - **Finding the LAN IP:** `config.lan_ip()` asks Windows which interface reaches the internet,
   without sending any packets. This skips WSL/Hyper-V adapters in the common case.
 - **mDNS:** `discovery.py` announces the service `ClipSync._http._tcp.local.` and the address record
@@ -186,6 +193,7 @@ large, `423` paused from the tray.
 
 ## Install footprint (`scripts/install.ps1`)
 - **Firewall:** an inbound rule `ClipSync`, TCP 8765, Private profile. `-AllowPublic` adds the Public profile.
+  A second rule, `ClipSync (Tailscale)`, allows TCP 8765 on any profile, but only from Tailscale addresses.
 - **Autostart:** `ClipSync.lnk` in `shell:startup` → `.venv\Scripts\pythonw.exe -m clipsync`, working
   directory set to the repo.
 
