@@ -11,6 +11,12 @@ MAX_FILE_IMAGE_BYTES = 25 * 1024 * 1024
 
 _PNG_FORMAT = wcb.RegisterClipboardFormat("PNG")  # keeps alpha for apps that read it
 
+# Markers password managers (Bitwarden, 1Password, KeePass…) add to secrets they copy.
+_EXCLUDE_FORMATS = [wcb.RegisterClipboardFormat(n) for n in (
+    "ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore")]
+_OPT_IN_FORMATS = [wcb.RegisterClipboardFormat(n) for n in (
+    "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard")]
+
 # Sequence number right after our own write, so the watcher can ignore it.
 last_written_seq = -1
 
@@ -38,10 +44,26 @@ def to_png(img: Image.Image) -> bytes:
     return buf.getvalue()
 
 
+def _is_sensitive() -> bool:
+    """True if the copying app asked clipboard tools to ignore this content (clipboard must be open)."""
+    if any(wcb.IsClipboardFormatAvailable(f) for f in _EXCLUDE_FORMATS):
+        return True
+    for fmt in _OPT_IN_FORMATS:
+        if wcb.IsClipboardFormatAvailable(fmt):
+            try:
+                if bytes(wcb.GetClipboardData(fmt))[:4] == b"\0\0\0\0":  # DWORD 0 = "don't"
+                    return True
+            except Exception:
+                return True
+    return False
+
+
 def get_clip():
-    """Return ("text", str), ("image", png_bytes) or None."""
+    """Return ("text", str), ("image", png_bytes) or None. Secrets from password managers are never returned."""
     _open()
     try:
+        if _is_sensitive():
+            return None
         if wcb.IsClipboardFormatAvailable(wcb.CF_UNICODETEXT):
             text = wcb.GetClipboardData(wcb.CF_UNICODETEXT)
             if text and text.strip():
