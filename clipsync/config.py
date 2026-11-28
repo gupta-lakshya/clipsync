@@ -25,8 +25,12 @@ def load() -> dict:
         cfg.update(json.loads(CONFIG_PATH.read_text(encoding="utf-8")))
     if not cfg.get("token"):
         cfg["token"] = secrets.token_urlsafe(16)
-    CONFIG_PATH.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    save(cfg)
     return cfg
+
+
+def save(cfg: dict) -> None:
+    CONFIG_PATH.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
 
 
 def lan_ip() -> str:

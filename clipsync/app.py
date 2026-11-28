@@ -85,6 +85,13 @@ def show_pairing(state: State) -> None:
     os.startfile(qr_path)
 
 
+def rotate_token(cfg: dict, state: State) -> None:
+    cfg["token"] = secrets.token_urlsafe(16)
+    config.save(cfg)
+    state.pairing_code = ""
+    notify("ClipSync token rotated", "Old token no longer works. Use Show pairing QR to update your Shortcuts.")
+
+
 def single_instance_or_exit() -> None:
     global _mutex
     _mutex = win32event.CreateMutex(None, False, "Global\\ClipSyncAgent")
@@ -161,6 +168,7 @@ def main() -> None:
             pystray.MenuItem("Recent", pystray.Menu(recent_items)),
             pystray.MenuItem("Pause sync", toggle_pause, checked=lambda _i: state.paused),
             pystray.MenuItem("Clear history", lambda: history.clear()),
+            pystray.MenuItem("Rotate token", lambda: rotate_token(cfg, state)),
             pystray.MenuItem("Open data folder", lambda: os.startfile(config.APP_DIR)),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Quit", quit_app),
