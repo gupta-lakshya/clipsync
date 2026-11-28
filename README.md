@@ -23,6 +23,11 @@ it, but traffic isn't encrypted.
 ## iPhone setup
 See [ios/SHORTCUTS.md](ios/SHORTCUTS.md).
 
+## More docs
+- [ARCHITECTURE.md](ARCHITECTURE.md): how it works (components, threads, data flows, security model)
+- [KNOWN_ISSUES.md](KNOWN_ISSUES.md): network and IP-change edge cases
+- [ROADMAP.md](ROADMAP.md): privacy (PII masking, short retention), UI revamp, shared history, ideas for making it a real product
+
 ## Tray menu
 Show pairing QR · Recent (click to restore) · Pause sync · Clear history · Rotate token · Open data folder · Quit
 
