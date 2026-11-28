@@ -1,6 +1,7 @@
 """Tray agent: wires the clipboard watcher, HTTP server, mDNS, tray icon and flyout together."""
 import os
 import secrets
+import socket
 import sys
 import threading
 import time
@@ -14,7 +15,7 @@ import winerror
 from PIL import Image, ImageDraw
 from winotify import Notification
 
-from . import clipboard, config, system
+from . import clipboard, config, system, tailscale
 from .discovery import Advertiser
 from .flyout import Flyout
 from .history import History
@@ -77,10 +78,12 @@ def watch_clipboard(history: History, state: State, stop: threading.Event) -> No
             history.add(*clip, source="pc")
 
 
-def watch_network(cfg: dict, state: State, net, get_advertiser, stop: threading.Event) -> None:
+def watch_network(cfg: dict, state: State, net, get_advertiser, stop: threading.Event, ts=None) -> None:
     """Follow the laptop to new networks (hotspot ↔ home Wi-Fi) without a restart."""
     current = config.lan_ip()
     while not stop.wait(10):
+        if ts:
+            ts.get()  # refreshes in the background when stale; listeners update the tray/flyout
         ip = config.lan_ip()
         if ip == current:
             continue
@@ -114,6 +117,21 @@ def make_icon(level: str) -> Image.Image:
     return img
 
 
+def listen_sockets(port: int) -> list:
+    """IPv4 and IPv6 listeners: Tailscale names resolve to both, and iOS often tries IPv6 first."""
+    socks = []
+    for family, host in ((socket.AF_INET, "0.0.0.0"), (socket.AF_INET6, "::")):
+        try:
+            s = socket.socket(family, socket.SOCK_STREAM)
+            if family == socket.AF_INET6:
+                s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+            s.bind((host, port))
+            socks.append(s)
+        except OSError as e:
+            print(f"Can't listen on {host}:{port}: {e}")
+    return socks
+
+
 def single_instance_or_exit() -> None:
     global _mutex
     _mutex = win32event.CreateMutex(None, False, "Global\\ClipSyncAgent")
@@ -134,6 +152,8 @@ def main() -> None:
     state.ip_url = f"http://{ip}:{cfg['port']}"
     net = system.NetworkStatus()
     threading.Thread(target=net.refresh, daemon=True).start()
+    ts = tailscale.TailscaleStatus(cfg["port"])
+    threading.Thread(target=ts.refresh, daemon=True).start()
 
     def notify(title: str, message: str) -> None:
         if not cfg.get("notifications", True):
@@ -152,10 +172,10 @@ def main() -> None:
     threading.Thread(target=watch_clipboard, args=(history, state, stop), daemon=True).start()
 
     server = uvicorn.Server(
-        uvicorn.Config(create_app(cfg, history, state, notify), host="0.0.0.0",
+        uvicorn.Config(create_app(cfg, history, state, notify, tailscale_url=ts.url),
                        port=cfg["port"], log_level="warning")
     )
-    threading.Thread(target=server.run, daemon=True).start()
+    threading.Thread(target=server.run, kwargs={"sockets": listen_sockets(cfg["port"])}, daemon=True).start()
 
     advertiser = None
     try:
@@ -164,17 +184,18 @@ def main() -> None:
     except Exception as e:
         print(f"mDNS unavailable, use {state.ip_url}: {e}")
 
-    threading.Thread(target=watch_network, args=(cfg, state, net, lambda: advertiser, stop), daemon=True).start()
+    threading.Thread(target=watch_network, args=(cfg, state, net, lambda: advertiser, stop, ts), daemon=True).start()
     print(f"ClipSync running at {state.host_url} ({state.ip_url})")
 
     # ---- actions shared by the tray menu and the flyout ----
     def level() -> str:
-        return "paused" if state.paused else ("problem" if system.problem(net.data) else "ok")
+        return "paused" if state.paused else ("problem" if system.problem(net.data, ts.data) else "ok")
 
     def update_tray() -> None:
         icon.icon = make_icon(level())
-        icon.title = {"ok": "ClipSync: ready", "paused": "ClipSync: paused"}.get(
-            level(), f"ClipSync: {system.problem(net.data)}")
+        ready = "ClipSync: ready" + (" (Tailscale on)" if ts.data.get("running") else "")
+        icon.title = {"ok": ready, "paused": "ClipSync: paused"}.get(
+            level(), f"ClipSync: {system.problem(net.data, ts.data)}")
 
     def set_paused(paused: bool) -> None:
         state.paused = paused
@@ -203,7 +224,7 @@ def main() -> None:
         "set_paused": set_paused,
         "rotate_token": rotate_token,
         "hotkey_label": lambda: flyout.hotkey_label(),
-    })
+    }, ts=ts)
     flyout = Flyout(api)
 
     icon = pystray.Icon(
@@ -226,6 +247,7 @@ def main() -> None:
     history.listeners.append(flyout.refresh)
     state.listeners.append(on_change)
     net.listeners.append(on_change)
+    ts.listeners.append(on_change)
 
     icon.run_detached()  # tray on its own thread; the GUI loop needs the main thread
     webview.start(flyout.started, private_mode=True)
