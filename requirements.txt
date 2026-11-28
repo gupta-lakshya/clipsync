@@ -9,3 +9,4 @@ pystray
 winotify
 qrcode
 striprtf
+pywebview
