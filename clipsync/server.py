@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from PIL import Image
 from striprtf.striprtf import rtf_to_text
 
-from . import clipboard
+from . import clipboard, tailscale
 from .history import age
 
 try:  # iPhone photos are often HEIC
@@ -102,8 +102,17 @@ async def _read_upload(request: Request):
     return _classify(bytes(raw), ctype) if raw else None
 
 
-def create_app(cfg: dict, history, state, notify) -> FastAPI:
+def create_app(cfg: dict, history, state, notify, tailscale_url=lambda: None) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    def network_gate(request: Request):
+        # "Tailscale only": refuse anything that didn't arrive through the tailnet (localhost is fine).
+        if not cfg.get("tailscale_only"):
+            return
+        host = request.client.host if request.client else ""
+        if host in ("127.0.0.1", "::1", "localhost") or tailscale.is_tailnet_address(host):
+            return
+        raise HTTPException(403, "ClipSync only accepts connections through Tailscale")
 
     def auth(x_token: str | None = Header(None), token: str | None = Query(None)):
         given = (x_token or token or "").encode()
@@ -114,7 +123,7 @@ def create_app(cfg: dict, history, state, notify) -> FastAPI:
         if state.paused:
             raise HTTPException(423, "ClipSync is paused on the PC")
 
-    guarded = [Depends(auth), Depends(active)]
+    guarded = [Depends(network_gate), Depends(auth), Depends(active)]
 
     @app.get("/ping")
     def ping():
@@ -163,16 +172,24 @@ def create_app(cfg: dict, history, state, notify) -> FastAPI:
         state.phone_activity("Copied from history")
         return _clip_response(clip)
 
-    @app.get("/setup", response_class=HTMLResponse)
+    @app.get("/setup", response_class=HTMLResponse, dependencies=[Depends(network_gate)])
     def setup(code: str = ""):
         # The pairing QR carries a one-time code, never the token itself.
         if not state.redeem_pairing_code(code):
-            raise HTTPException(403, "Pairing code expired. Open “Show pairing QR” on the PC again.")
+            raise HTTPException(403, "Pairing code expired. Open the Pair tab on the PC again.")
         state.phone_activity("Opened the pairing page")
+        ts_url = tailscale_url()
+        ts_card = (
+            '<div class="card ts"><label>🔒 Tailscale URL (works on any network)</label>'
+            f'<input id="s" readonly value="{html.escape(ts_url)}">'
+            "<button onclick=\"cp('s',this)\">Copy</button>"
+            '<p class="hint">Use this in your Shortcuts if Tailscale is on the iPhone too.</p></div>'
+        ) if ts_url else ""
         return SETUP_PAGE.format(
             host_url=html.escape(state.host_url),
             ip_url=html.escape(state.ip_url),
             token=html.escape(cfg["token"]),
+            tailscale=ts_card,
         )
 
     return app
@@ -189,8 +206,10 @@ h1{{font-size:26px;margin:0 0 4px}} p{{color:#888;margin:0 0 20px}}
 label{{font-size:13px;color:#888;text-transform:uppercase;letter-spacing:.04em}}
 input{{width:100%;box-sizing:border-box;font:16px ui-monospace,monospace;border:0;background:transparent;color:inherit;padding:6px 0}}
 button{{font:600 16px system-ui;border:0;border-radius:10px;padding:10px 14px;background:#0a84ff;color:#fff}}
+.hint{{margin:10px 0 0;font-size:15px}}
 </style></head><body>
 <h1>✅ ClipSync is reachable</h1><p>Copy these values into your Shortcuts.</p>
+{tailscale}
 <div class="card"><label>Server URL</label><input id="u" readonly value="{host_url}">
 <button onclick="cp('u',this)">Copy URL</button></div>
 <div class="card"><label>Fallback URL (if .local fails)</label><input id="i" readonly value="{ip_url}">

@@ -16,6 +16,7 @@ DEFAULTS = {
     "history_max_items": 25,
     "history_ttl_hours": 24,  # 0 = keep forever
     "notifications": True,
+    "tailscale_only": False,  # refuse connections that don't come through Tailscale
 }
 
 
