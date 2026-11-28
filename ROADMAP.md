@@ -55,9 +55,13 @@ Nothing is sent to the cloud. Each detection returns a type and a span:
 
 ---
 
-## 2. Windows UI revamp (M–L)
+## 2. Windows UI revamp (M–L): ✅ first version shipped
 
-Today the only UI is a tray menu and a QR image.
+The flyout (Win+Alt+V or a tray click) now has History, Pair and Settings tabs, live status, pinning
+and image thumbnails. Still open: the acrylic/Mica backdrop, paste-into-the-previous-app on select (like Win+V),
+a configurable hotkey, and a first-run wizard.
+
+Original plan:
 
 - **History flyout** (like Win+V), opened with a global hotkey (e.g. `Win+Shift+V`) or by clicking the tray icon:
   - search;
