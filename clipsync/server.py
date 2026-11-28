@@ -39,8 +39,13 @@ def _classify(raw: bytes, ctype: str):
     return ("text", raw.decode("utf-8", errors="replace"))
 
 
+MAX_UPLOAD_BYTES = 30 * 1024 * 1024
+
+
 async def _read_upload(request: Request):
     ctype = request.headers.get("content-type", "")
+    if int(request.headers.get("content-length") or 0) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "Too large (30 MB max)")
     if ctype.startswith(("multipart/form-data", "application/x-www-form-urlencoded")):
         form = await request.form()
         for value in form.values():
@@ -48,8 +53,12 @@ async def _read_upload(request: Request):
                 return _classify(await value.read(), value.content_type or "")
             return ("text", str(value))
         return None
-    raw = await request.body()
-    return _classify(raw, ctype) if raw else None
+    raw = bytearray()
+    async for chunk in request.stream():  # enforce the limit even without Content-Length
+        raw += chunk
+        if len(raw) > MAX_UPLOAD_BYTES:
+            raise HTTPException(413, "Too large (30 MB max)")
+    return _classify(bytes(raw), ctype) if raw else None
 
 
 def create_app(cfg: dict, history, state, notify) -> FastAPI:
