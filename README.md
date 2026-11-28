@@ -24,7 +24,13 @@ it, but traffic isn't encrypted.
 See [ios/SHORTCUTS.md](ios/SHORTCUTS.md).
 
 ## Tray menu
-Show pairing QR · Recent (click to restore) · Pause sync · Clear history · Open data folder · Quit
+Show pairing QR · Recent (click to restore) · Pause sync · Clear history · Rotate token · Open data folder · Quit
+
+## Privacy
+- Copies that password managers mark as secret (Bitwarden, 1Password, KeePass, etc.) are never stored or sent to the phone.
+- The pairing QR holds a one-time code valid for 10 minutes, not the token.
+- Uploads are capped at 30 MB. Traffic is plain HTTP, so use it on your own Wi-Fi or hotspot.
+- The agent follows network changes (home Wi-Fi ↔ hotspot) automatically.
 
 ## API (all routes except `/ping` need header `X-Token` or `?token=`)
 | Route | |
@@ -34,7 +40,7 @@ Show pairing QR · Recent (click to restore) · Pause sync · Clear history · O
 | `POST /clip` | set PC clipboard; raw body or multipart, text/image auto-detected |
 | `GET /history` · `/history.txt` | recent items (JSON / one line per item) |
 | `GET /history/{id}` | one history item |
-| `GET /setup` | pairing page for the phone |
+| `GET /setup?code=` | pairing page for the phone (no token; one-time code from the tray QR) |
 
 Data lives in `%APPDATA%\ClipSync` (`config.json` holds the port, hostname, token and history limits).
 Delete `token` from it and restart to rotate the token.
