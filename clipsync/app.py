@@ -1,5 +1,6 @@
 """Tray agent: wires the clipboard watcher, HTTP server, mDNS and tray icon together."""
 import os
+import secrets
 import sys
 import threading
 import time
@@ -19,10 +20,24 @@ from .history import History, age
 from .server import create_app
 
 
+PAIRING_CODE_TTL = 10 * 60
+
+
 class State:
     paused = False
     host_url = ""
     ip_url = ""
+    pairing_code = ""
+    pairing_expires = 0.0
+
+    def new_pairing_code(self) -> str:
+        self.pairing_code = secrets.token_urlsafe(12)
+        self.pairing_expires = time.time() + PAIRING_CODE_TTL
+        return self.pairing_code
+
+    def redeem_pairing_code(self, code: str) -> bool:
+        return bool(self.pairing_code) and time.time() < self.pairing_expires and \
+            secrets.compare_digest(code.encode(), self.pairing_code.encode())
 
 
 def notify(title: str, message: str) -> None:
@@ -64,10 +79,9 @@ def make_icon(paused: bool) -> Image.Image:
     return img
 
 
-def show_pairing(cfg: dict, state: State) -> None:
+def show_pairing(state: State) -> None:
     qr_path = config.APP_DIR / "pairing.png"
-    qr = qrcode.make(f"{state.ip_url}/setup?token={cfg['token']}")
-    qr.save(qr_path)
+    qrcode.make(f"{state.ip_url}/setup?code={state.new_pairing_code()}").save(qr_path)
     os.startfile(qr_path)
 
 
@@ -143,7 +157,7 @@ def main() -> None:
         "ClipSync",
         menu=pystray.Menu(
             pystray.MenuItem(f"ClipSync · {state.host_url}", None, enabled=False),
-            pystray.MenuItem("Show pairing QR", lambda: show_pairing(cfg, state)),
+            pystray.MenuItem("Show pairing QR", lambda: show_pairing(state)),
             pystray.MenuItem("Recent", pystray.Menu(recent_items)),
             pystray.MenuItem("Pause sync", toggle_pause, checked=lambda _i: state.paused),
             pystray.MenuItem("Clear history", lambda: history.clear()),

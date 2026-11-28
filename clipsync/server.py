@@ -117,8 +117,11 @@ def create_app(cfg: dict, history, state, notify) -> FastAPI:
             raise HTTPException(404, "Not in history")
         return _clip_response(clip)
 
-    @app.get("/setup", dependencies=[Depends(auth)], response_class=HTMLResponse)
-    def setup():
+    @app.get("/setup", response_class=HTMLResponse)
+    def setup(code: str = ""):
+        # The pairing QR carries a one-time code, never the token itself.
+        if not state.redeem_pairing_code(code):
+            raise HTTPException(403, "Pairing code expired. Open “Show pairing QR” on the PC again.")
         return SETUP_PAGE.format(
             host_url=html.escape(state.host_url),
             ip_url=html.escape(state.ip_url),
