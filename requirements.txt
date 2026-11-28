@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+python-multipart
+pywin32
+Pillow
+pillow-heif
+zeroconf
+pystray
+winotify
+qrcode
