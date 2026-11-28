@@ -35,7 +35,34 @@ async function loadState() {
   $("#banner").hidden = !s.issue;
   $("#banner-text").textContent = s.issue || "";
   $("#hotkey").textContent = s.hotkey;
+  renderTailscale(s.tailscale || {});
 }
+
+// Tailscale: chip in the status line + the Settings section.
+function renderTailscale(ts) {
+  const ok = ts.running && ts.rule;
+  $("#ts-chip").hidden = !ok;
+  let title = "Tailscale", caption, button = null;
+  if (!ts.installed) {
+    caption = "Not installed. It lets the iPhone sync securely from any network.";
+    button = "Get Tailscale";
+  } else if (!ts.running) {
+    caption = ts.state === "NeedsLogin" ? "Installed, but not signed in. Open Tailscale to sign in." : "Installed, but not connected. Open Tailscale to connect.";
+  } else if (!ts.rule) {
+    caption = "Connected, but the firewall rule is missing. Run scripts\\install.ps1 once.";
+  } else {
+    title = "Tailscale connected";
+    caption = ts.url || "";
+  }
+  $("#ts-title").textContent = title;
+  $("#ts-caption").textContent = caption;
+  $("#ts-btn").hidden = !button;
+  if (button) $("#ts-btn").textContent = button;
+  const only = $("#ts-only");
+  only.disabled = !ok && !only.checked;  // can always switch it off; only switch it on when it'll work
+  only.closest(".row").title = only.disabled ? "Connect Tailscale first" : "";
+}
+$("#ts-btn").addEventListener("click", () => api.open_tailscale_download());
 
 // ---------------- history ----------------
 async function loadItems() {
@@ -133,6 +160,8 @@ async function loadPair() {
   $("#f-host").textContent = p.host_url;
   $("#f-ip").textContent = p.ip_url;
   $("#f-token").textContent = p.token;
+  $("#ts-field").hidden = !p.tailscale_url;
+  $("#f-ts").textContent = p.tailscale_url || "";
   setPairState(p.paired, p.expires_in);
   clearInterval(pairTimer);
   pairTimer = setInterval(async () => {
@@ -173,6 +202,7 @@ async function loadSettings() {
   });
   $("#data-dir").textContent = s.data_dir;
   $("#about").textContent = `Listening on port ${s.port} · ${s.hostname}.local`;
+  renderTailscale(await api.refresh_tailscale());
 }
 
 $$("[data-setting]").forEach((el) => el.addEventListener("change", async () => {

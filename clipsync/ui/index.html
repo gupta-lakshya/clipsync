@@ -24,6 +24,7 @@
     <span id="device-text">iPhone hasn't connected yet</span>
     <span class="sep">·</span>
     <span id="net-text" class="muted"></span>
+    <span class="ts-chip" id="ts-chip" hidden title="The iPhone can also reach this PC through Tailscale, on any network"><i class="ic">&#xE72E;</i>Tailscale</span>
   </div>
   <div class="banner" id="banner" hidden><i class="ic">&#xE7BA;</i><span id="banner-text"></span></div>
 
@@ -59,6 +60,8 @@
         <button class="icon-btn" data-copy="f-host" title="Copy"><i class="ic">&#xE8C8;</i></button></div>
       <div class="field"><label>Fallback URL</label><code id="f-ip"></code>
         <button class="icon-btn" data-copy="f-ip" title="Copy"><i class="ic">&#xE8C8;</i></button></div>
+      <div class="field" id="ts-field" hidden><label>Tailscale URL</label><code id="f-ts"></code>
+        <button class="icon-btn" data-copy="f-ts" title="Copy"><i class="ic">&#xE8C8;</i></button></div>
       <div class="field"><label>Token</label><code id="f-token" class="secret"></code>
         <button class="icon-btn" id="reveal" title="Show"><i class="ic">&#xE7B3;</i></button>
         <button class="icon-btn" data-copy="f-token" title="Copy"><i class="ic">&#xE8C8;</i></button></div>
@@ -90,6 +93,14 @@
         </select></div>
       <div class="row"><div><div>Clear history</div><div class="caption">Pinned items stay</div></div>
         <button class="btn" id="clear-btn">Clear</button></div>
+    </div>
+
+    <div class="group-label">Tailscale</div>
+    <div class="card rows">
+      <div class="row"><div><div id="ts-title">Tailscale</div><div class="caption" id="ts-caption">Checking…</div></div>
+        <button class="btn" id="ts-btn" hidden>Get Tailscale</button></div>
+      <label class="row"><div><div>Tailscale only</div><div class="caption">Refuse connections that don't come through Tailscale</div></div>
+        <input type="checkbox" class="toggle" data-setting="tailscale_only" id="ts-only"></label>
     </div>
 
     <div class="group-label">Security</div>
