@@ -10,7 +10,7 @@ import time
 import qrcode
 from PIL import Image
 
-from . import clipboard, config, system
+from . import clipboard, config, system, tailscale
 from .history import age
 
 THUMB_PX = 320
@@ -22,18 +22,25 @@ def _ago(ts: float) -> str:
 
 
 class Api:
-    def __init__(self, cfg, state, history, net, actions):
+    def __init__(self, cfg, state, history, net, actions, ts=None):
         self._cfg = cfg
         self._state = state
         self._history = history
         self._net = net
+        self._ts = ts  # TailscaleStatus, or None
         self._actions = actions  # dict of callables owned by app.py (hide, quit, rotate, notify…)
         self._thumbs = {}
+
+    def _tailscale(self) -> dict:
+        if not self._ts:
+            return {"installed": False, "running": False}
+        return self._ts.get() | {"url": self._ts.url()}
 
     # ---------- status ----------
     def get_state(self) -> dict:
         net = self._net.get()
-        issue = system.problem(net)
+        ts = self._tailscale()
+        issue = system.problem(net, ts)
         st = self._state
         level = "paused" if st.paused else ("problem" if issue else "ok")
         return {
@@ -43,6 +50,7 @@ class Api:
             "network": net.get("name"),
             "category": net.get("category"),
             "ip": net.get("ip"),
+            "tailscale": ts,
             "host_url": st.host_url,
             "phone_seen": _ago(st.phone_seen) if st.phone_seen else None,
             "phone_action": st.phone_action,
@@ -121,7 +129,10 @@ class Api:
         if not st.pairing_code or time.time() > st.pairing_expires - 30:
             st.new_pairing_code()
         st.pairing_opened = time.time()
-        img = qrcode.make(f"{st.ip_url}/setup?code={st.pairing_code}", border=2, box_size=8)
+        ts_url = self._tailscale().get("url")
+        # In "Tailscale only" mode the LAN address is refused, so the QR must use the tailnet one.
+        base = ts_url if (self._cfg.get("tailscale_only") and ts_url) else st.ip_url
+        img = qrcode.make(f"{base}/setup?code={st.pairing_code}", border=2, box_size=8)
         buf = io.BytesIO()
         img.save(buf, "PNG")
         return {
@@ -129,6 +140,7 @@ class Api:
             "expires_in": int(st.pairing_expires - time.time()),
             "host_url": st.host_url,
             "ip_url": st.ip_url,
+            "tailscale_url": ts_url,
             "token": self._cfg["token"],
             "paired": bool(st.phone_seen and st.phone_seen >= st.pairing_opened),
         }
@@ -149,6 +161,7 @@ class Api:
             "history_max_items": c["history_max_items"],
             "history_ttl_hours": c["history_ttl_hours"],
             "notifications": c.get("notifications", True),
+            "tailscale_only": c.get("tailscale_only", False),
             "autostart": system.autostart_enabled(),
             "port": c["port"],
             "hostname": c["hostname"],
@@ -161,7 +174,7 @@ class Api:
             c[key] = max(5, min(500, int(value)))
         elif key == "history_ttl_hours":
             c[key] = max(0, float(value))
-        elif key == "notifications":
+        elif key in ("notifications", "tailscale_only"):
             c[key] = bool(value)
         elif key == "autostart":
             system.set_autostart(bool(value))
@@ -178,6 +191,12 @@ class Api:
 
     def open_data_folder(self) -> None:
         os.startfile(config.APP_DIR)
+
+    def open_tailscale_download(self) -> None:
+        os.startfile(tailscale.DOWNLOAD_URL)
+
+    def refresh_tailscale(self) -> dict:
+        return self._tailscale() if not self._ts else (self._ts.refresh() | {"url": self._ts.url()})
 
     # ---------- window ----------
     def hide(self) -> None:
