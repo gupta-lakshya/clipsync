@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ClipSync</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="flyout">
+
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"><i class="ic">&#xE77F;</i></span>
+      <span class="title">ClipSync</span>
+    </div>
+    <div class="status" id="status" title="">
+      <span class="dot"></span><span id="status-text">Starting…</span>
+    </div>
+    <button class="icon-btn" id="pause-btn" title="Pause sync"><i class="ic" id="pause-ic">&#xE769;</i></button>
+  </header>
+
+  <div class="device" id="device">
+    <i class="ic">&#xE8EA;</i>
+    <span id="device-text">iPhone hasn't connected yet</span>
+    <span class="sep">·</span>
+    <span id="net-text" class="muted"></span>
+  </div>
+  <div class="banner" id="banner" hidden><i class="ic">&#xE7BA;</i><span id="banner-text"></span></div>
+
+  <!-- ============ HISTORY ============ -->
+  <section class="view" id="view-history">
+    <div class="search">
+      <i class="ic">&#xE721;</i>
+      <input id="q" type="search" placeholder="Search history" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="chips" role="tablist">
+      <button class="chip active" data-src="all">All</button>
+      <button class="chip" data-src="pc"><i class="ic">&#xE7F8;</i>PC</button>
+      <button class="chip" data-src="iphone"><i class="ic">&#xE8EA;</i>iPhone</button>
+      <button class="chip" data-src="pinned"><i class="ic">&#xE718;</i>Pinned</button>
+    </div>
+    <div class="list" id="list" tabindex="-1"></div>
+  </section>
+
+  <!-- ============ PAIR ============ -->
+  <section class="view" id="view-pair" hidden>
+    <div class="card pair-card">
+      <img id="qr" alt="Pairing QR code">
+      <div class="pair-state" id="pair-state"><span class="spinner"></span>Waiting for your iPhone…</div>
+      <div class="caption" id="pair-expiry"></div>
+    </div>
+    <ol class="steps">
+      <li>Connect the iPhone to the same Wi-Fi or hotspot.</li>
+      <li>Scan the code with the iPhone Camera and open the link.</li>
+      <li>Copy the URL and token into your Shortcuts.</li>
+    </ol>
+    <div class="card fields">
+      <div class="field"><label>Server URL</label><code id="f-host"></code>
+        <button class="icon-btn" data-copy="f-host" title="Copy"><i class="ic">&#xE8C8;</i></button></div>
+      <div class="field"><label>Fallback URL</label><code id="f-ip"></code>
+        <button class="icon-btn" data-copy="f-ip" title="Copy"><i class="ic">&#xE8C8;</i></button></div>
+      <div class="field"><label>Token</label><code id="f-token" class="secret"></code>
+        <button class="icon-btn" id="reveal" title="Show"><i class="ic">&#xE7B3;</i></button>
+        <button class="icon-btn" data-copy="f-token" title="Copy"><i class="ic">&#xE8C8;</i></button></div>
+    </div>
+  </section>
+
+  <!-- ============ SETTINGS ============ -->
+  <section class="view" id="view-settings" hidden>
+    <div class="group-label">General</div>
+    <div class="card rows">
+      <label class="row"><div><div>Start with Windows</div><div class="caption">Run ClipSync when you sign in</div></div>
+        <input type="checkbox" class="toggle" data-setting="autostart"></label>
+      <label class="row"><div><div>Notifications</div><div class="caption">Show a toast when the iPhone sends something</div></div>
+        <input type="checkbox" class="toggle" data-setting="notifications"></label>
+      <div class="row"><div><div>Open ClipSync</div><div class="caption">Keyboard shortcut</div></div>
+        <kbd id="hotkey"></kbd></div>
+    </div>
+
+    <div class="group-label">History</div>
+    <div class="card rows">
+      <div class="row"><div><div>Keep items for</div><div class="caption">Pinned items are kept forever</div></div>
+        <select data-setting="history_ttl_hours">
+          <option value="1">1 hour</option><option value="24">1 day</option>
+          <option value="168">1 week</option><option value="0">Forever</option>
+        </select></div>
+      <div class="row"><div><div>Maximum items</div><div class="caption">Not counting pinned items</div></div>
+        <select data-setting="history_max_items">
+          <option>10</option><option>25</option><option>50</option><option>100</option>
+        </select></div>
+      <div class="row"><div><div>Clear history</div><div class="caption">Pinned items stay</div></div>
+        <button class="btn" id="clear-btn">Clear</button></div>
+    </div>
+
+    <div class="group-label">Security</div>
+    <div class="card rows">
+      <div class="row"><div><div>Rotate token</div><div class="caption">Your Shortcuts will need the new token</div></div>
+        <button class="btn" id="rotate-btn">Rotate</button></div>
+      <div class="row"><div><div>Data folder</div><div class="caption" id="data-dir"></div></div>
+        <button class="btn" id="folder-btn">Open</button></div>
+    </div>
+
+    <div class="about caption" id="about"></div>
+    <button class="btn danger wide" id="quit-btn"><i class="ic">&#xE7E8;</i>Quit ClipSync</button>
+  </section>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-view="history"><i class="ic">&#xE81C;</i><span>History</span></button>
+    <button class="tab" data-view="pair"><i class="ic">&#xED14;</i><span>Pair</span></button>
+    <button class="tab" data-view="settings"><i class="ic">&#xE713;</i><span>Settings</span></button>
+  </nav>
+
+  <div class="toast" id="toast" role="status"></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
