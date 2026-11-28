@@ -1,0 +1,44 @@
+# ClipSync: Universal Clipboard for Windows ↔ iPhone
+
+Copy on the PC, **double-tap the back of the iPhone** to paste it there.
+Copy on the iPhone, **triple-tap** and it's on the PC clipboard. Text and images, plus a shared
+25-item history. Everything stays on your local network.
+
+```
+iPhone (Shortcuts + Back Tap) ──HTTP + token, LAN──► Windows tray agent (Python)
+                                                     clipboard watcher · history · mDNS · toasts
+```
+
+## PC setup
+```powershell
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1   # firewall rule + start at login (asks for admin)
+.venv\Scripts\pythonw -m clipsync                               # start now (tray icon appears)
+```
+Your Wi-Fi must be a **Private** network (Settings → Network & internet → Wi-Fi → your network), or run
+`install.ps1 -AllowPublic`. On shared Wi-Fi, that exposes the port to everyone there. The token protects
+it, but traffic isn't encrypted.
+
+## iPhone setup
+See [ios/SHORTCUTS.md](ios/SHORTCUTS.md).
+
+## Tray menu
+Show pairing QR · Recent (click to restore) · Pause sync · Clear history · Open data folder · Quit
+
+## API (all routes except `/ping` need header `X-Token` or `?token=`)
+| Route | |
+|---|---|
+| `GET /ping` | health check |
+| `GET /clip` | current PC clipboard (`text/plain` or `image/png`; 204 if empty) |
+| `POST /clip` | set PC clipboard; raw body or multipart, text/image auto-detected |
+| `GET /history` · `/history.txt` | recent items (JSON / one line per item) |
+| `GET /history/{id}` | one history item |
+| `GET /setup` | pairing page for the phone |
+
+Data lives in `%APPDATA%\ClipSync` (`config.json` holds the port, hostname, token and history limits).
+Delete `token` from it and restart to rotate the token.
+
+## Uninstall
+Quit from the tray, delete `ClipSync.lnk` from `shell:startup`, run
+`Remove-NetFirewallRule -DisplayName ClipSync` as admin, and delete `%APPDATA%\ClipSync`.
