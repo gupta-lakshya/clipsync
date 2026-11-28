@@ -29,6 +29,12 @@ class State:
     ip_url = ""
     pairing_code = ""
     pairing_expires = 0.0
+    pairing_opened = 0.0
+    phone_seen = 0.0
+    phone_action = ""
+
+    def __init__(self):
+        self.listeners = []
 
     def new_pairing_code(self) -> str:
         self.pairing_code = secrets.token_urlsafe(12)
@@ -38,6 +44,17 @@ class State:
     def redeem_pairing_code(self, code: str) -> bool:
         return bool(self.pairing_code) and time.time() < self.pairing_expires and \
             secrets.compare_digest(code.encode(), self.pairing_code.encode())
+
+    def phone_activity(self, action: str) -> None:
+        self.phone_seen, self.phone_action = time.time(), action
+        self.changed()
+
+    def changed(self) -> None:
+        for fn in self.listeners:
+            try:
+                fn()
+            except Exception:
+                pass
 
 
 def notify(title: str, message: str) -> None:

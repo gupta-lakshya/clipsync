@@ -122,7 +122,9 @@ def create_app(cfg: dict, history, state, notify) -> FastAPI:
 
     @app.get("/clip", dependencies=guarded)
     def get_clip():
-        return _clip_response(clipboard.get_clip())
+        clip = clipboard.get_clip()
+        state.phone_activity("Got the PC clipboard" if clip else "Got the PC clipboard (empty)")
+        return _clip_response(clip)
 
     @app.post("/clip", dependencies=guarded)
     async def post_clip(request: Request):
@@ -132,6 +134,7 @@ def create_app(cfg: dict, history, state, notify) -> FastAPI:
         kind, data, rtf = upload
         clipboard.set_clip(kind, data, rtf=rtf)
         item = history.add(kind, data, source="iphone")
+        state.phone_activity("Sent an image" if kind == "image" else "Sent text")
         notify("📱 From iPhone", item["preview"])
         return {"ok": True, "type": kind, "id": item["id"]}
 
@@ -157,6 +160,7 @@ def create_app(cfg: dict, history, state, notify) -> FastAPI:
         clip = history.get(item_id)
         if clip is None:
             raise HTTPException(404, "Not in history")
+        state.phone_activity("Copied from history")
         return _clip_response(clip)
 
     @app.get("/setup", response_class=HTMLResponse)
@@ -164,6 +168,7 @@ def create_app(cfg: dict, history, state, notify) -> FastAPI:
         # The pairing QR carries a one-time code, never the token itself.
         if not state.redeem_pairing_code(code):
             raise HTTPException(403, "Pairing code expired. Open “Show pairing QR” on the PC again.")
+        state.phone_activity("Opened the pairing page")
         return SETUP_PAGE.format(
             host_url=html.escape(state.host_url),
             ip_url=html.escape(state.ip_url),
