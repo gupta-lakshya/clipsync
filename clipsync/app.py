@@ -1,4 +1,4 @@
-"""Tray agent: wires the clipboard watcher, HTTP server, mDNS and tray icon together."""
+"""Tray agent: wires the clipboard watcher, HTTP server, mDNS, tray icon and flyout together."""
 import os
 import secrets
 import sys
@@ -6,19 +6,20 @@ import threading
 import time
 
 import pystray
-import qrcode
 import uvicorn
+import webview
 import win32api
 import win32event
 import winerror
 from PIL import Image, ImageDraw
 from winotify import Notification
 
-from . import clipboard, config
+from . import clipboard, config, system
 from .discovery import Advertiser
-from .history import History, age
+from .flyout import Flyout
+from .history import History
 from .server import create_app
-
+from .ui_api import Api
 
 PAIRING_CODE_TTL = 10 * 60
 
@@ -57,16 +58,6 @@ class State:
                 pass
 
 
-def notify(title: str, message: str) -> None:
-    def show():
-        try:
-            Notification(app_id="ClipSync", title=title, msg=message[:200]).show()
-        except Exception:
-            pass
-
-    threading.Thread(target=show, daemon=True).start()
-
-
 def watch_clipboard(history: History, state: State, stop: threading.Event) -> None:
     """Record every PC copy into history (polls the cheap sequence counter)."""
     last = clipboard.sequence()
@@ -86,37 +77,17 @@ def watch_clipboard(history: History, state: State, stop: threading.Event) -> No
             history.add(*clip, source="pc")
 
 
-def make_icon(paused: bool) -> Image.Image:
-    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    color = (140, 140, 140, 255) if paused else (10, 132, 255, 255)
-    d.rounded_rectangle((4, 4, 60, 60), radius=14, fill=color)
-    d.rounded_rectangle((16, 14, 40, 44), radius=4, outline="white", width=4)
-    d.rounded_rectangle((26, 22, 50, 52), radius=4, fill=color, outline="white", width=4)
-    return img
-
-
-def show_pairing(state: State) -> None:
-    qr_path = config.APP_DIR / "pairing.png"
-    qrcode.make(f"{state.ip_url}/setup?code={state.new_pairing_code()}").save(qr_path)
-    os.startfile(qr_path)
-
-
-def rotate_token(cfg: dict, state: State) -> None:
-    cfg["token"] = secrets.token_urlsafe(16)
-    config.save(cfg)
-    state.pairing_code = ""
-    notify("ClipSync token rotated", "Old token no longer works. Use Show pairing QR to update your Shortcuts.")
-
-
-def watch_network(cfg: dict, state: State, get_advertiser, stop: threading.Event) -> None:
+def watch_network(cfg: dict, state: State, net, get_advertiser, stop: threading.Event) -> None:
     """Follow the laptop to new networks (hotspot ↔ home Wi-Fi) without a restart."""
     current = config.lan_ip()
     while not stop.wait(10):
         ip = config.lan_ip()
-        if ip == current or ip == "127.0.0.1":
+        if ip == current:
             continue
         current = ip
+        net.refresh()
+        if ip == "127.0.0.1":
+            continue
         state.ip_url = f"http://{ip}:{cfg['port']}"
         print(f"Network changed, now at {state.ip_url}")
         advertiser = get_advertiser()
@@ -125,6 +96,22 @@ def watch_network(cfg: dict, state: State, get_advertiser, stop: threading.Event
                 advertiser.update(ip)
             except Exception as e:
                 print(f"mDNS update failed: {e}")
+
+
+def make_icon(level: str) -> Image.Image:
+    """Clipboard glyph on a rounded tile; grey when paused, with a red dot when there's a problem."""
+    s = 64
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    tile = (120, 120, 120, 255) if level == "paused" else (0, 103, 192, 255)
+    d.rounded_rectangle((2, 2, 62, 62), radius=16, fill=tile)
+    d.rounded_rectangle((17, 14, 47, 52), radius=5, outline="white", width=4)  # board
+    d.rounded_rectangle((24, 9, 40, 19), radius=3, fill="white")  # clip
+    d.line((24, 32, 40, 32), fill="white", width=4)
+    d.line((24, 41, 35, 41), fill="white", width=4)
+    if level == "problem":
+        d.ellipse((40, 40, 62, 62), fill=(196, 43, 28, 255), outline=(255, 255, 255, 255), width=3)
+    return img
 
 
 def single_instance_or_exit() -> None:
@@ -145,6 +132,20 @@ def main() -> None:
     ip = config.lan_ip()
     state.host_url = f"http://{cfg['hostname']}.local:{cfg['port']}"
     state.ip_url = f"http://{ip}:{cfg['port']}"
+    net = system.NetworkStatus()
+    threading.Thread(target=net.refresh, daemon=True).start()
+
+    def notify(title: str, message: str) -> None:
+        if not cfg.get("notifications", True):
+            return
+
+        def show():
+            try:
+                Notification(app_id="ClipSync", title=title, msg=message[:200]).show()
+            except Exception:
+                pass
+
+        threading.Thread(target=show, daemon=True).start()
 
     history = History(config.HISTORY_DIR, cfg["history_max_items"], cfg["history_ttl_hours"])
     stop = threading.Event()
@@ -163,52 +164,68 @@ def main() -> None:
     except Exception as e:
         print(f"mDNS unavailable, use {state.ip_url}: {e}")
 
-    threading.Thread(target=watch_network, args=(cfg, state, lambda: advertiser, stop), daemon=True).start()
+    threading.Thread(target=watch_network, args=(cfg, state, net, lambda: advertiser, stop), daemon=True).start()
     print(f"ClipSync running at {state.host_url} ({state.ip_url})")
 
-    # ---- tray ----
-    def toggle_pause(icon, _item):
-        state.paused = not state.paused
-        icon.icon = make_icon(state.paused)
+    # ---- actions shared by the tray menu and the flyout ----
+    def level() -> str:
+        return "paused" if state.paused else ("problem" if system.problem(net.data) else "ok")
 
-    def restore(item_id):
-        def action(_icon, _item):
-            clip = history.get(item_id)
-            if clip:
-                clipboard.set_clip(*clip)
-                history.add(*clip, source="pc")
-        return action
+    def update_tray() -> None:
+        icon.icon = make_icon(level())
+        icon.title = {"ok": "ClipSync: ready", "paused": "ClipSync: paused"}.get(
+            level(), f"ClipSync: {system.problem(net.data)}")
 
-    def recent_items():
-        items = history.list()[:15]
-        if not items:
-            yield pystray.MenuItem("(empty)", None, enabled=False)
-        for i in items:
-            label = f"{'📱' if i['source'] == 'iphone' else '💻'} {age(i['ts'])} · {i['preview'][:50]}"
-            yield pystray.MenuItem(label, restore(i["id"]))
+    def set_paused(paused: bool) -> None:
+        state.paused = paused
+        state.changed()
 
-    def quit_app(icon, _item):
+    def rotate_token() -> None:
+        cfg["token"] = secrets.token_urlsafe(16)
+        config.save(cfg)
+        state.pairing_code = ""
+        notify("ClipSync token rotated", "Old token no longer works. Open Pair to update your Shortcuts.")
+
+    def quit_app(*_args) -> None:
         stop.set()
         server.should_exit = True
         if advertiser:
-            advertiser.stop()
+            try:
+                advertiser.stop()
+            except Exception:
+                pass
         icon.stop()
+        flyout.window.destroy()
+
+    api = Api(cfg, state, history, net, {
+        "hide": lambda: flyout.hide(),
+        "quit": quit_app,
+        "set_paused": set_paused,
+        "rotate_token": rotate_token,
+        "hotkey_label": lambda: flyout.hotkey_label(),
+    })
+    flyout = Flyout(api)
 
     icon = pystray.Icon(
         "ClipSync",
-        make_icon(False),
+        make_icon("ok"),
         "ClipSync",
         menu=pystray.Menu(
-            pystray.MenuItem(f"ClipSync · {state.host_url}", None, enabled=False),
-            pystray.MenuItem("Show pairing QR", lambda: show_pairing(state)),
-            pystray.MenuItem("Recent", pystray.Menu(recent_items)),
-            pystray.MenuItem("Pause sync", toggle_pause, checked=lambda _i: state.paused),
-            pystray.MenuItem("Clear history", lambda: history.clear()),
-            pystray.MenuItem("Rotate token", lambda: rotate_token(cfg, state)),
-            pystray.MenuItem("Open data folder", lambda: os.startfile(config.APP_DIR)),
+            pystray.MenuItem("Open ClipSync", lambda: flyout.toggle(), default=True),
+            pystray.MenuItem("Pair iPhone…", lambda: flyout.show("pair")),
+            pystray.MenuItem("Pause sync", lambda: set_paused(not state.paused), checked=lambda _i: state.paused),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Quit", quit_app),
+            pystray.MenuItem("Quit ClipSync", quit_app),
         ),
     )
-    history.listeners.append(icon.update_menu)
-    icon.run()
+
+    def on_change() -> None:
+        update_tray()
+        flyout.refresh()
+
+    history.listeners.append(flyout.refresh)
+    state.listeners.append(on_change)
+    net.listeners.append(on_change)
+
+    icon.run_detached()  # tray on its own thread; the GUI loop needs the main thread
+    webview.start(flyout.started, private_mode=True)
