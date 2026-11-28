@@ -70,10 +70,20 @@ class NetworkStatus:
         return dict(self.data)
 
 
-def problem(net: dict) -> str | None:
-    """Human-readable reason the iPhone can't connect, or None."""
+def problem(net: dict, ts: dict | None = None) -> str | None:
+    """Human-readable reason the iPhone can't connect, or None. `ts` is the Tailscale status."""
     if not net.get("ip"):
         return "No network connection"
+    lan = _lan_problem(net)
+    if not lan or not ts or not ts.get("running"):
+        return lan
+    # The local Wi-Fi is blocked, but the iPhone can still come in through Tailscale.
+    if ts.get("rule"):
+        return None
+    return "Tailscale is on, but its firewall rule is missing. Run scripts\\install.ps1"
+
+
+def _lan_problem(net: dict) -> str | None:
     category, rule = net.get("category"), net.get("rule")
     if rule is None and category is not None:
         return "Firewall rule missing. Run scripts\\install.ps1"
