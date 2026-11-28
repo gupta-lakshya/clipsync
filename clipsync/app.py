@@ -92,6 +92,24 @@ def rotate_token(cfg: dict, state: State) -> None:
     notify("ClipSync token rotated", "Old token no longer works. Use Show pairing QR to update your Shortcuts.")
 
 
+def watch_network(cfg: dict, state: State, get_advertiser, stop: threading.Event) -> None:
+    """Follow the laptop to new networks (hotspot ↔ home Wi-Fi) without a restart."""
+    current = config.lan_ip()
+    while not stop.wait(10):
+        ip = config.lan_ip()
+        if ip == current or ip == "127.0.0.1":
+            continue
+        current = ip
+        state.ip_url = f"http://{ip}:{cfg['port']}"
+        print(f"Network changed, now at {state.ip_url}")
+        advertiser = get_advertiser()
+        if advertiser:
+            try:
+                advertiser.update(ip)
+            except Exception as e:
+                print(f"mDNS update failed: {e}")
+
+
 def single_instance_or_exit() -> None:
     global _mutex
     _mutex = win32event.CreateMutex(None, False, "Global\\ClipSyncAgent")
@@ -128,6 +146,7 @@ def main() -> None:
     except Exception as e:
         print(f"mDNS unavailable, use {state.ip_url}: {e}")
 
+    threading.Thread(target=watch_network, args=(cfg, state, lambda: advertiser, stop), daemon=True).start()
     print(f"ClipSync running at {state.host_url} ({state.ip_url})")
 
     # ---- tray ----
