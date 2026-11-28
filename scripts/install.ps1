@@ -22,6 +22,13 @@ New-NetFirewallRule -DisplayName "ClipSync" -Direction Inbound -Action Allow -Pr
     -LocalPort $Port -Profile $profiles | Out-Null
 Write-Host "Firewall rule added for TCP $Port ($profiles)"
 
+# Tailscale: allow the port on any network type, but only from Tailscale addresses (your own devices).
+# Harmless if Tailscale isn't installed: nothing on the network has these addresses.
+Get-NetFirewallRule -DisplayName "ClipSync (Tailscale)" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+New-NetFirewallRule -DisplayName "ClipSync (Tailscale)" -Direction Inbound -Action Allow -Protocol TCP `
+    -LocalPort $Port -Profile Any -RemoteAddress "100.64.0.0/10", "fd7a:115c:a1e0::/48" | Out-Null
+Write-Host "Firewall rule added for TCP $Port from Tailscale devices (any network)"
+
 # Autostart: shortcut in the user's Startup folder (no console window).
 $startup = [Environment]::GetFolderPath("Startup")
 $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $startup "ClipSync.lnk"))
