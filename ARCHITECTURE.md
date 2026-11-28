@@ -36,7 +36,11 @@ the back of the phone.
 | File | Responsibility |
 |---|---|
 | `__main__.py` | Entry point: `python -m clipsync` calls `app.main()`. |
-| `app.py` | Wiring and lifecycle: single-instance lock, threads, tray menu, toasts, pairing QR, token rotation, network watcher. |
+| `app.py` | Wiring and lifecycle: single-instance lock, threads, tray icon and menu, toasts, token rotation, network watcher. |
+| `flyout.py` | Win+V-style flyout window (pywebview on WebView2), positioning above the taskbar, Win+Alt+V hotkey. |
+| `ui_api.py` | Python methods the flyout's JavaScript calls: history list, search, pin, delete, pairing, settings, status. |
+| `ui/` | Flyout UI (`index.html`, `style.css`, `app.js`): Fluent styling with Segoe UI Variable and Segoe Fluent Icons. |
+| `system.py` | Windows integration: network and firewall status (via PowerShell, cached), start-at-login shortcut, accent color, dark mode. |
 | `server.py` | HTTP API (FastAPI): auth, upload parsing (image / RTF / HTML / text), pairing page. |
 | `clipboard.py` | Win32 clipboard read/write for text and images, secret detection, echo suppression. |
 | `history.py` | Persistent, de-duplicated, size- and time-limited history; notifies listeners on change. |
@@ -50,7 +54,10 @@ stdout and stderr go to `%APPDATA%\ClipSync\clipsync.log`.
 
 | Thread | What it does |
 |---|---|
-| **Main** | `pystray` tray icon message loop. Quitting the tray ends the process. |
+| **Main** | pywebview GUI loop (WebView2) hosting the hidden flyout window. Quitting destroys the window and ends the process. |
+| **Tray** | `pystray` icon message loop (`run_detached`). Left-click toggles the flyout; the icon shows ok, paused or problem. |
+| **Hotkey** | `RegisterHotKey(Win+Alt+V)` plus a message loop that toggles the flyout. |
+| **Network status** | Refreshes network name, category and firewall rule via PowerShell when the cached value is over 20 s old. |
 | **HTTP server** | `uvicorn` serving the FastAPI app on `0.0.0.0:8765`, so every interface and any IP works. |
 | **Clipboard watcher** | Every 0.4 s, compares `GetClipboardSequenceNumber()`. On change, reads the clipboard and adds it to history. |
 | **Network watcher** | Every 10 s, checks the LAN IP. On change, updates the fallback URL and re-announces mDNS. |

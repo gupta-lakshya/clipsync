@@ -28,8 +28,17 @@ See [ios/SHORTCUTS.md](ios/SHORTCUTS.md).
 - [KNOWN_ISSUES.md](KNOWN_ISSUES.md): network and IP-change edge cases
 - [ROADMAP.md](ROADMAP.md): privacy (PII masking, short retention), UI revamp, shared history, ideas for making it a real product
 
-## Tray menu
-Show pairing QR · Recent (click to restore) · Pause sync · Clear history · Rotate token · Open data folder · Quit
+## Windows app
+Click the tray icon or press **Win + Alt + V** to open the ClipSync flyout (Windows 11 style, follows
+light/dark mode and your accent color):
+- **History:** search, filter by PC / iPhone / pinned, image thumbnails. Click or press Enter to copy, pin
+  items so they never expire, and delete single items. Arrow keys navigate, Esc closes.
+- **Pair:** QR code, URL and token with copy buttons. It switches to "iPhone connected" when the phone checks in.
+- **Settings:** start with Windows, notifications, history retention and size, clear history, rotate token.
+- **Status:** shows when the iPhone last synced, the current network, and a warning when the iPhone can't
+  reach the PC (e.g. the network is Public or the firewall rule is missing).
+
+Right-click the tray icon for Open, Pair iPhone, Pause sync and Quit.
 
 ## Privacy
 - Copies that password managers mark as secret (Bitwarden, 1Password, KeePass, etc.) are never stored or sent to the phone.
