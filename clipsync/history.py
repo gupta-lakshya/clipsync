@@ -58,12 +58,14 @@ class History:
         (self.dir / item["file"]).unlink(missing_ok=True)
 
     def _prune(self) -> None:
+        # Pinned items are exempt from both the age and the count limit.
         if self.ttl:
             cutoff = time.time() - self.ttl
-            for item in [i for i in self.items if i["ts"] < cutoff]:
+            for item in [i for i in self.items if i["ts"] < cutoff and not i.get("pinned")]:
                 self._drop(item)
-        while len(self.items) > self.max_items:
-            self._drop(self.items[-1])
+        unpinned = [i for i in self.items if not i.get("pinned")]
+        for item in unpinned[self.max_items:]:
+            self._drop(item)
 
     def _changed(self) -> None:
         for fn in self.listeners:
@@ -116,9 +118,37 @@ class History:
             raw = (self.dir / item["file"]).read_bytes()
         return (item["type"], raw.decode("utf-8") if item["type"] == "text" else raw)
 
-    def clear(self) -> None:
+    def clear(self, keep_pinned: bool = True) -> None:
         with self.lock:
-            for item in list(self.items):
+            for item in [i for i in self.items if not (keep_pinned and i.get("pinned"))]:
                 self._drop(item)
+            self._save()
+        self._changed()
+
+    def delete(self, item_id: int) -> bool:
+        with self.lock:
+            item = next((i for i in self.items if i["id"] == item_id), None)
+            if item:
+                self._drop(item)
+                self._save()
+        if item:
+            self._changed()
+        return item is not None
+
+    def set_pinned(self, item_id: int, pinned: bool) -> bool:
+        with self.lock:
+            item = next((i for i in self.items if i["id"] == item_id), None)
+            if item:
+                item["pinned"] = pinned
+                self._prune()
+                self._save()
+        if item:
+            self._changed()
+        return item is not None
+
+    def set_limits(self, max_items: int, ttl_hours: float) -> None:
+        with self.lock:
+            self.max_items, self.ttl = max_items, ttl_hours * 3600
+            self._prune()
             self._save()
         self._changed()
